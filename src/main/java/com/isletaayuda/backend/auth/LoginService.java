@@ -44,6 +44,13 @@ public class LoginService {
         return crearPerfil(usuario);
     }
 
+    @Transactional
+    public void eliminarCuenta(String subject) {
+        if (usuarios.eliminarPorId(Integer.valueOf(subject)) == 0) {
+            throw new BadCredentialsException("Usuario no disponible");
+        }
+    }
+
     private Usuario buscarUsuario(String subject) {
         return usuarios.findById(Integer.valueOf(subject))
                 .orElseThrow(() -> new BadCredentialsException("Usuario no disponible"));

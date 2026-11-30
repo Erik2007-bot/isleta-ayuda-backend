@@ -60,11 +60,7 @@ class LoginTests extends SeguridadTestSupport {
             assertThat(connection.getMetaData().getURL()).isEqualTo("jdbc:h2:mem:login_test");
         }
         usuarios.deleteAll();
-        mvc.perform(post("/api/auth/registro").contentType(APPLICATION_JSON)
-                        .content(json.writeValueAsString(Map.of(
-                                "nombre", "Ana", "email", EMAIL, "password", PASSWORD))))
-                .andExpect(status().isCreated());
-        idUsuario = usuarios.findByEmail(EMAIL).orElseThrow().getIdUsuario();
+        idUsuario = registrarUsuario("Ana", EMAIL);
     }
 
     @Test
@@ -143,11 +139,40 @@ class LoginTests extends SeguridadTestSupport {
     }
 
     @Test
-    void usuarioEliminadoNoPuedeConsultarSuPerfil() throws Exception {
-        String token = login();
-        usuarios.deleteById(idUsuario);
-        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+    void eliminaLaCuentaYElPerfilYaNoEstaDisponible() throws Exception {
+        String authorization = "Bearer " + login();
+        mvc.perform(delete("/api/auth/me").header("Authorization", authorization).header("Origin", FRONTEND))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Access-Control-Allow-Origin", FRONTEND))
+                .andExpect(content().string(""));
+        assertThat(usuarios.findById(idUsuario)).isEmpty();
+
+        mvc.perform(delete("/api/auth/me").header("Authorization", authorization))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Credenciales incorrectas o usuario no disponible"));
+        mvc.perform(get("/api/auth/me").header("Authorization", authorization))
                 .andExpect(status().isUnauthorized());
+        errorLogin(EMAIL, PASSWORD);
+    }
+
+    @Test
+    void eliminarCuentaExigeTokenValido() throws Exception {
+        mvc.perform(delete("/api/auth/me")).andExpect(status().isUnauthorized());
+        mvc.perform(delete("/api/auth/me").header("Authorization", "Bearer a.b.c"))
+                .andExpect(status().isUnauthorized());
+        assertThat(usuarios.existsById(idUsuario)).isTrue();
+    }
+
+    @Test
+    void eliminaSoloLaCuentaDelTokenAunqueElClienteEnvieOtroId() throws Exception {
+        Integer otraCuenta = registrarUsuario("Luis", "luis@example.invalid");
+        mvc.perform(delete("/api/auth/me").queryParam("idUsuario", otraCuenta.toString())
+                        .header("Authorization", "Bearer " + login()).contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("idUsuario", otraCuenta))))
+                .andExpect(status().isNoContent());
+
+        assertThat(usuarios.findById(idUsuario)).isEmpty();
+        assertThat(usuarios.findById(otraCuenta).orElseThrow().getNombre()).isEqualTo("Luis");
     }
 
     @Test
@@ -266,6 +291,14 @@ class LoginTests extends SeguridadTestSupport {
                         .header("Access-Control-Request-Headers", "content-type, authorization"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", FRONTEND));
+    }
+
+    private Integer registrarUsuario(String nombre, String email) throws Exception {
+        mvc.perform(post("/api/auth/registro").contentType(APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("nombre", nombre, "email", email,
+                                "password", PASSWORD))))
+                .andExpect(status().isCreated());
+        return usuarios.findByEmail(email).orElseThrow().getIdUsuario();
     }
 
     private String login() throws Exception {

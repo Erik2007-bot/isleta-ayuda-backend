@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -50,5 +51,11 @@ public class AuthController {
     public PerfilUsuarioResponse actualizarNombre(@AuthenticationPrincipal Jwt jwt,
                                                   @Valid @RequestBody ActualizarNombreRequest solicitud) {
         return loginService.actualizarNombre(jwt.getSubject(), solicitud.nombre());
+    }
+
+    @DeleteMapping("/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminarCuenta(@AuthenticationPrincipal Jwt jwt) {
+        loginService.eliminarCuenta(jwt.getSubject());
     }
 }
