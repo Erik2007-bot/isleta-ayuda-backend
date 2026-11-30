@@ -6,21 +6,33 @@ import com.isletaayuda.backend.model.Recurso;
 import com.isletaayuda.backend.repository.CategoriaRepository;
 import com.isletaayuda.backend.repository.OrganizacionRepository;
 import com.isletaayuda.backend.repository.RecursoRepository;
+import com.isletaayuda.backend.security.JwtService;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.Map;
 import java.util.Set;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
@@ -46,6 +58,11 @@ class RecursosTests extends SeguridadTestSupport {
 
     @Autowired
     private EntityManagerFactory entityManagerFactory;
+
+    @Autowired
+    private JwtService jwtService;
+
+    private final JsonMapper json = JsonMapper.builder().build();
 
     @BeforeEach
     void limpiarDatos() {
@@ -137,9 +154,137 @@ class RecursosTests extends SeguridadTestSupport {
     }
 
     @Test
-    void noAbreLaEscrituraPublica() throws Exception {
-        mvc.perform(post("/api/recursos").contentType(APPLICATION_JSON).content("{}"))
+    void adminCreaActualizaYEliminaUnRecursoConRelaciones() throws Exception {
+        String admin = bearer("ADMIN");
+        Integer organizacion = guardarOrganizacion("Asociacion").getIdOrganizacion();
+        Integer otraOrganizacion = guardarOrganizacion("Otra asociacion").getIdOrganizacion();
+        Integer alimentos = guardarCategoria("Alimentos", "alimentos").getIdCategoria();
+        Integer vivienda = guardarCategoria("Vivienda", "vivienda").getIdCategoria();
+
+        var creado = mvc.perform(post("/api/recursos").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON)
+                        .content(solicitud("Comedor", true, organizacion, Set.of(alimentos, vivienda))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nombre").value("Comedor"))
+                .andExpect(jsonPath("$.organizacion.id").value(organizacion))
+                .andExpect(jsonPath("$.categorias.length()").value(2))
+                .andReturn().getResponse();
+        int id = json.readTree(creado.getContentAsString()).get("id").asInt();
+        String ruta = "/api/recursos/" + id;
+        assertThat(creado.getHeader("Location")).isEqualTo(ruta);
+
+        mvc.perform(get(ruta))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categorias[0].id").value(alimentos))
+                .andExpect(jsonPath("$.categorias[1].id").value(vivienda));
+
+        mvc.perform(put(ruta).header("Authorization", admin).contentType(APPLICATION_JSON)
+                        .content(solicitud("Alojamiento", true, otraOrganizacion, Set.of(vivienda))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.nombre").value("Alojamiento"));
+        mvc.perform(get(ruta))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("Alojamiento"))
+                .andExpect(jsonPath("$.organizacion.id").value(otraOrganizacion))
+                .andExpect(jsonPath("$.categorias.length()").value(1))
+                .andExpect(jsonPath("$.categorias[0].id").value(vivienda));
+
+        mvc.perform(delete(ruta).header("Authorization", admin)).andExpect(status().isNoContent());
+        mvc.perform(get(ruta)).andExpect(status().isNotFound());
+        assertThat(recursos.findById(id)).isEmpty();
+        assertThat(organizaciones.count()).isEqualTo(2);
+        assertThat(categorias.count()).isEqualTo(2);
+    }
+
+    @Test
+    void detallePublicoOcultaInactivosYDevuelve404SiNoExiste() throws Exception {
+        Organizacion organizacion = guardarOrganizacion("Asociacion");
+        Recurso inactivo = guardarRecurso("Inactivo", false, organizacion, Set.of());
+        mvc.perform(get("/api/recursos/{id}", inactivo.getIdRecurso())).andExpect(status().isNotFound());
+        mvc.perform(get("/api/recursos/{id}", Integer.MAX_VALUE)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/recursos/no-es-un-id")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void validaCamposObligatoriosLongitudesEIdentificadores() throws Exception {
+        String body = json.writeValueAsString(Map.of("nombre", "   ", "telefono", "1".repeat(26),
+                "idOrganizacion", 0, "idsCategorias", Set.of(-1)));
+        mvc.perform(post("/api/recursos").header("Authorization", bearer("ADMIN"))
+                        .contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errores.nombre").exists())
+                .andExpect(jsonPath("$.errores.descripcion").exists())
+                .andExpect(jsonPath("$.errores.telefono").exists())
+                .andExpect(jsonPath("$.errores.activo").exists())
+                .andExpect(jsonPath("$.errores.idOrganizacion").exists());
+        assertThat(recursos.count()).isZero();
+    }
+
+    @Test
+    void rechazaRelacionesInexistentesSinCambiarElRecurso() throws Exception {
+        String admin = bearer("ADMIN");
+        Organizacion organizacion = guardarOrganizacion("Asociacion");
+        Categoria categoria = guardarCategoria("Vivienda", "vivienda");
+        Recurso recurso = guardarRecurso("Original", true, organizacion, Set.of(categoria));
+        String ruta = "/api/recursos/" + recurso.getIdRecurso();
+
+        mvc.perform(post("/api/recursos").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON)
+                        .content(solicitud("Nuevo", true, Integer.MAX_VALUE, Set.of())))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put(ruta).header("Authorization", admin)
+                        .contentType(APPLICATION_JSON)
+                        .content(solicitud("Cambiado", true, organizacion.getIdOrganizacion(),
+                                Set.of(categoria.getIdCategoria(), Integer.MAX_VALUE))))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(get(ruta))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("Original"))
+                .andExpect(jsonPath("$.categorias[0].id").value(categoria.getIdCategoria()));
+        assertThat(recursos.count()).isEqualTo(1);
+    }
+
+    @Test
+    void devuelve404AlActualizarOEliminarUnRecursoInexistente() throws Exception {
+        String admin = bearer("ADMIN");
+        Integer organizacion = guardarOrganizacion("Asociacion").getIdOrganizacion();
+        String ruta = "/api/recursos/" + Integer.MAX_VALUE;
+        mvc.perform(put(ruta).header("Authorization", admin).contentType(APPLICATION_JSON)
+                        .content(solicitud("Comedor", true, organizacion, Set.of())))
+                .andExpect(status().isNotFound());
+        mvc.perform(delete(ruta).header("Authorization", admin)).andExpect(status().isNotFound());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"POST", "PUT", "DELETE"})
+    void escrituraRequiereJwtDeAdmin(String metodo) throws Exception {
+        String ruta = metodo.equals("POST") ? "/api/recursos" : "/api/recursos/1";
+        mvc.perform(request(HttpMethod.valueOf(metodo), ruta))
                 .andExpect(status().isUnauthorized());
+        mvc.perform(request(HttpMethod.valueOf(metodo), ruta).header("Authorization", bearer("USER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void corsPermiteDeleteDesdeElOrigenConfigurado() throws Exception {
+        mvc.perform(options("/api/recursos/1").header("Origin", FRONTEND)
+                        .header("Access-Control-Request-Method", "DELETE")
+                        .header("Access-Control-Request-Headers", "authorization"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", FRONTEND));
+    }
+
+    private String solicitud(String nombre, boolean activo, Integer organizacion, Set<Integer> categorias) {
+        return json.writeValueAsString(Map.of("nombre", nombre, "descripcion", "Descripcion de " + nombre,
+                "activo", activo, "idOrganizacion", organizacion, "idsCategorias", categorias));
+    }
+
+    private String bearer(String rol) {
+        var authentication = UsernamePasswordAuthenticationToken.authenticated("1", null,
+                AuthorityUtils.createAuthorityList("ROLE_" + rol));
+        return "Bearer " + jwtService.emitir(authentication).token();
     }
 
     private Organizacion guardarOrganizacion(String nombre) {
