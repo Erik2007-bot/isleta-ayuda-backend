@@ -53,7 +53,7 @@ public class SecurityConfig {
         }
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(List.of(origin));
-        config.setAllowedMethods(List.of("GET", "POST", "PUT"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
         config.setAllowedHeaders(List.of("Content-Type", "Authorization"));
         config.setAllowCredentials(false);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
@@ -80,7 +80,14 @@ public class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/registro", "/api/auth/login").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/recursos").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/recursos", "/api/recursos/{id}").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/recursos").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/recursos/{id}").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/recursos/{id}").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/categorias", "/api/categorias/{id}").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/categorias").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/categorias/{id}").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, "/api/categorias/{id}").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.PUT, "/api/auth/me/nombre").authenticated()
                         .anyRequest().denyAll())

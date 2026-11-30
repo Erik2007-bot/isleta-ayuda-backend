@@ -16,4 +16,6 @@ public interface RecursoRepository extends JpaRepository<Recurso, Integer> {
             order by r.nombre, r.idRecurso
             """)
     List<Recurso> findActivosConRelaciones();
+
+    boolean existsByCategorias_IdCategoria(Integer idCategoria);
 }
