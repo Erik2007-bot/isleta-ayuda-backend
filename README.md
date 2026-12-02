@@ -6,10 +6,8 @@
 
 El proyecto está dividido en dos partes:
 
-- **Frontend:** desarrollado con React y Vite. Permite consultar recursos, buscar por palabras clave, filtrar por categorías y utilizar las funciones de registro e inicio de sesión.
-- **Backend:** desarrollado con Java y Spring Boot. Expone una API REST para comunicar la aplicación con la base de datos MariaDB.
-
-En el backend se utiliza **JPA** para representar las tablas de la base de datos mediante clases Java y gestionar las relaciones entre ellas.
+- **Frontend.** React y Vite proporcionan la interfaz web.
+- **Backend.** Java y Spring Boot exponen una API REST. Spring Data JPA gestiona la persistencia en MariaDB.
 
 ### Repositorios
 
@@ -25,15 +23,14 @@ En el backend se utiliza **JPA** para representar las tablas de la base de datos
 
 ## 2. Funcionalidades implementadas
 
-- Consulta de recursos de ayuda almacenados en MariaDB.
-- Búsqueda de recursos por palabras clave.
-- Filtrado de recursos por categorías.
-- Visualización de la organización asociada a cada recurso.
-- Registro e inicio de sesión de usuarios mediante JWT.
-- Protección de las funcionalidades que requieren autenticación.
-- Mensajes de carga, ausencia de resultados y errores de conexión.
+- **En React.** Catálogo público de recursos activos con búsqueda y filtros, registro, inicio de sesión, consulta del perfil y cambio de nombre.
+- **Solo mediante la API.** La cuenta propia puede eliminarse con un JWT válido. La creación, edición y eliminación de recursos y categorías requieren el rol `ADMIN`.
 
-**Nota:** la búsqueda por palabras clave y el filtrado por categoría se realizan en el frontend React sobre los recursos obtenidos del backend.
+### Conexión entre React y Spring Boot
+
+React usa `/api` como URL base. En desarrollo, Vite reenvía esas peticiones a `http://localhost:8080`. Si el backend está en otro origen, configura `VITE_API_URL` con su URL base, incluido el prefijo `/api`. Spring Boot permite mediante CORS el origen de React indicado en `FRONTEND_ORIGIN`.
+
+El inicio de sesión devuelve un JWT. React lo envía en la cabecera `Authorization: Bearer <token>` al consultar el perfil o cambiar el nombre. Las rutas y los permisos están detallados en [AUTH.md](AUTH.md).
 
 ## 3. Modelo de datos
 
@@ -45,51 +42,21 @@ El modelo se ha diseñado mediante tres diagramas: Entidad-Relación, UML de cla
 
 ![Diagrama Entidad-Relación](docs/diagramas/modelo-er.png)
 
-Este diagrama representa las entidades del sistema, sus atributos y las relaciones existentes.
-
-Las entidades principales son:
-
-- **Usuario:** almacena los datos de las personas registradas.
-- **Organizacion:** contiene la información de las entidades que ofrecen ayuda.
-- **Recurso:** representa los servicios y oportunidades disponibles.
-- **Categoria:** permite clasificar los recursos según el tipo de ayuda.
+En el código actual, cada recurso pertenece a una organización y puede tener cero o varias categorías. Una organización puede ofrecer cero o varios recursos y una categoría puede agrupar cero o varios recursos.
 
 ### 3.2. Diagrama UML de clases
 
 ![Diagrama UML de clases](docs/diagramas/modelo-uml.png)
 
-El diagrama UML representa las clases del dominio, sus atributos y sus asociaciones.
-
-Se han definido las siguientes relaciones:
-
-- **Organizacion — Recurso (1:N):** cada recurso pertenece obligatoriamente a una organización, mientras que una organización puede ofrecer cero o varios recursos.
-- **Recurso — Categoria (N:M):** un recurso puede pertenecer a cero o varias categorías y una categoría puede estar asociada a cero o varios recursos.
-- **Usuario:** entidad independiente utilizada para el registro y la autenticación. Su atributo `rol` utiliza la enumeración `Rol`, con los valores `USER` y `ADMIN`.
+Las cuatro entidades Java usan `Integer` para su identificador. `Usuario` es independiente y utiliza la enumeración `Rol` con los valores `USER` y `ADMIN`.
 
 ### 3.3. Modelo relacional
 
 ![Modelo relacional](docs/diagramas/modelo-relacional.png)
 
-El modelo relacional transforma las entidades y asociaciones en tablas de MariaDB.
-
-Las tablas principales son `usuario`, `organizacion`, `recurso` y `categoria`.
-
-La relación muchos a muchos entre recursos y categorías se resuelve mediante la tabla intermedia `recurso_categoria`, que contiene:
-
-- `id_recurso`: clave foránea que referencia a `recurso`.
-- `id_categoria`: clave foránea que referencia a `categoria`.
-
-Ambas columnas forman una clave primaria compuesta, evitando duplicar la misma asociación entre un recurso y una categoría.
-
-La tabla `recurso` también contiene `id_organizacion` como clave foránea, que permite relacionar cada recurso con su organización.
-
 ### 3.4. Restricciones y claves
 
-Las claves primarias identifican de forma única cada registro, mientras que las claves foráneas mantienen las relaciones entre las tablas.
-
-Además, el modelo contempla restricciones de unicidad para el correo electrónico de los usuarios, el nombre de las categorías y su identificador textual `slug`.
-
-Estas restricciones ayudan a evitar duplicidades y mantener la integridad de los datos.
+`recurso.id_organizacion` es una clave foránea obligatoria. En `recurso_categoria`, las claves foráneas `id_recurso` e `id_categoria` forman una clave primaria compuesta que impide repetir una asociación. `usuario.email`, `categoria.nombre` y `categoria.slug` tienen restricciones de unicidad.
 
 ### 3.5. Diccionario de datos
 
@@ -148,13 +115,9 @@ El siguiente diccionario describe los campos de las tablas de Isleta Ayuda, toma
 | `id_recurso` | INT | FK hacia `recurso`. |
 | `id_categoria` | INT | FK hacia `categoria`. |
 
-La tabla `recurso_categoria` utiliza una clave primaria compuesta por `id_recurso` e `id_categoria`. Su función es representar la relación muchos a muchos entre los recursos y las categorías.
-
 ## 4. Mapeo objeto-relacional (ORM)
 
-El backend de Isleta Ayuda utiliza **Spring Data JPA** para trabajar con los datos almacenados en MariaDB mediante clases Java.
-
-El ORM permite relacionar los objetos de la aplicación con las tablas de la base de datos. En este proyecto, las clases de entidad representan las tablas del modelo relacional.
+Spring Data JPA permite consultar y guardar entidades Java y sus relaciones en MariaDB.
 
 ### 4.1. Entidades JPA
 
@@ -179,58 +142,58 @@ Además, la relación está marcada como obligatoria mediante `optional = false`
 
 ### 4.3. Relación entre Recurso y Categoria
 
-La relación entre recursos y categorías se implementa mediante `@ManyToMany`.
-
-Un recurso puede estar asociado a varias categorías y una categoría puede estar relacionada con varios recursos.
-
-JPA utiliza `@JoinTable` para definir la tabla intermedia `recurso_categoria`, formada por dos claves foráneas: `id_recurso` e `id_categoria`.
-
-La colección de categorías se representa con `Set<Categoria>`, lo que permite gestionar las asociaciones sin repetir elementos dentro de la colección.
-
-En el mapeo actual no se exige que un recurso tenga al menos una categoría, por lo que la relación se representa como `0..*` en ambos extremos del diagrama UML.
-
-### 4.4. Ventajas de utilizar ORM
-
-El uso de JPA permite mantener una correspondencia entre el modelo de objetos Java y el modelo relacional de MariaDB.
-
-Además, facilita la consulta y persistencia de entidades, la gestión de relaciones y la separación entre la lógica del backend y el almacenamiento de los datos.
+En `Recurso.java`, `@ManyToMany` y `@JoinTable` mapean la asociación mediante `recurso_categoria`. El campo `Set<Categoria>` permite mantener la colección vacía y evita repetir categorías en ella.
 
 ## 5. Casos de uso
 
 ### CU-01. Consultar recursos de ayuda
 
-**Actor principal:** Usuario (no necesita estar registrado).
+**Actor.** Cualquier visitante.
 
-**Objetivo:** permitir que cualquier persona consulte los recursos de ayuda disponibles en Isleta Ayuda y pueda localizarlos mediante búsquedas o filtros.
+**Precondiciones.** React, el backend y MariaDB están en funcionamiento.
 
-**Precondiciones:**
-- El frontend está disponible.
-- El backend y la base de datos MariaDB están funcionando.
+**Flujo.** El visitante abre «Recursos». React solicita `GET /api/recursos`, Spring Boot consulta los recursos activos mediante JPA y la interfaz muestra las tarjetas con su organización y categorías.
 
-**Flujo principal:**
-1. El usuario accede a la sección «Recursos».
-2. React realiza una petición HTTP GET a `/api/recursos`.
-3. Spring Boot consulta los recursos disponibles en MariaDB mediante JPA.
-4. El frontend recibe los datos y muestra las tarjetas de recursos.
-5. El usuario consulta la información del recurso que necesita.
+**Variantes.** La búsqueda por palabras clave y el filtro por categoría se pueden combinar y se aplican en React sobre los datos recibidos. La interfaz muestra el estado de carga, distingue entre un catálogo vacío y una búsqueda sin coincidencias y ofrece «Volver a intentar» si falla la petición.
 
-**Flujos opcionales:**
-- Buscar por palabras clave.
-- Filtrar por categoría.
-- Combinar ambos filtros.
-
-La búsqueda y los filtros se realizan en React sobre los recursos previamente descargados.
-
-**Flujos alternativos y errores:**
-- Si no hay recursos, aparece un mensaje informativo.
-- Si no hay coincidencias con los filtros, aparece un mensaje que invita a cambiar la búsqueda.
-- Si falla la comunicación con el backend, se muestra un error con la opción «Volver a intentar».
-
-**Postcondición:** el usuario visualiza los recursos disponibles o recibe información sobre el motivo por el que no se han podido mostrar.
-
-**Entidades implicadas:** `Recurso`, `Categoria` y `Organizacion`.
+**Resultado.** El visitante consulta los recursos disponibles o recibe un mensaje sobre el estado de la consulta. Intervienen `Recurso`, `Categoria` y `Organizacion`.
 
 ### Diagrama UML del caso de uso
 
-El siguiente diagrama representa la interacción del usuario con Isleta Ayuda. La consulta de recursos es el caso principal, mientras que buscar por palabras clave y filtrar por categoría son extensiones opcionales.
 ![Diagrama UML del caso de uso Consultar recursos](docs/diagramas/caso-uso-consultar-recursos.png)
+
+### Otros casos de uso
+
+| Caso de uso | Disponible en | Flujo |
+| --- | --- | --- |
+| CU-02. Registrarse | React y API | El visitante envía su nombre, correo y contraseña a `POST /api/auth/registro`. El backend crea una cuenta con rol `USER`. |
+| CU-03. Iniciar sesión | React y API | El usuario envía el correo y la contraseña a `POST /api/auth/login`. Si son correctos, recibe un JWT válido durante 15 minutos. |
+| CU-04. Consultar el perfil | React y API | El usuario autenticado consulta sus datos con `GET /api/auth/me`. |
+| CU-05. Modificar el perfil | React y API | El usuario autenticado cambia su nombre con `PUT /api/auth/me/nombre`. |
+| CU-06. Eliminar la cuenta propia | API | El usuario autenticado solicita su baja con `DELETE /api/auth/me`. |
+| CU-07. Administrar recursos | API, rol `ADMIN` | El administrador crea, edita o elimina recursos en `/api/recursos`. Al crear o editar, indica una organización existente y puede asociar categorías. |
+| CU-08. Administrar categorías | API, rol `ADMIN` | El administrador crea, edita o elimina categorías en `/api/categorias`. La API impide borrar las categorías asociadas a recursos. |
+
+## 6. Requisitos y ejecución local
+
+Instala el **JDK 21** y prepara **MariaDB**. La configuración del backend apunta a `jdbc:mariadb://localhost:3307/isleta_ayuda` con el usuario `isleta_app`. Crea la base de datos y concede a ese usuario permisos para trabajar con ella y actualizar su esquema, tal como requiere la configuración de Hibernate (`ddl-auto=update`).
+
+Define estas variables de entorno en la terminal desde la que arranques el backend.
+
+| Variable | Valor |
+| --- | --- |
+| `DB_PASSWORD` | Contraseña de `isleta_app`. |
+| `JWT_SECRET` | Al menos 32 bytes aleatorios codificados en Base64. |
+| `FRONTEND_ORIGIN` | Origen exacto de React, por ejemplo `http://localhost:5173`, sin ruta ni barra final. |
+
+Desde la raíz del backend, ejecuta el comando correspondiente a tu sistema.
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+```bash
+./mvnw spring-boot:run
+```
+
+La API queda disponible en `http://localhost:8080/api`. Puedes comprobar la conexión con `curl http://localhost:8080/api/recursos` (`curl.exe` en PowerShell).

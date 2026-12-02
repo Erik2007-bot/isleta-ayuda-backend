@@ -26,11 +26,27 @@ La respuesta HTTP 200 contiene `token`, `tokenType` (`Bearer`), `expiresIn` (900
 
 ## Usuario autenticado
 
-Enviar `GET /api/auth/me` con la cabecera `Authorization: Bearer <token>`.
+Las operaciones de cuenta propia usan la cabecera `Authorization: Bearer <token>`. Spring Security comprueba el algoritmo HS256, la firma, la caducidad, el emisor, el destinatario y el identificador de usuario. La API identifica la cuenta a partir del JWT.
 
-Spring Security comprueba HS256, firma, caducidad, emisor, destinatario e identificador. Después se consulta el usuario actual en la base de datos y se devuelven únicamente `idUsuario`, `nombre`, `email` y `rol`. Si el usuario ya no existe, se devuelve HTTP 401.
+- `GET /api/auth/me` devuelve `idUsuario`, `nombre`, `email` y `rol`.
+- `PUT /api/auth/me/nombre` recibe un JSON con `nombre` y devuelve el perfil actualizado.
+- `DELETE /api/auth/me` elimina la cuenta propia y devuelve HTTP 204.
 
-Solo registro y login son públicos. El resto de las rutas continúa cerrado: sin autenticación devuelve 401; con un token válido, 403. CORS acepta únicamente el origen configurado y las solicitudes preflight necesarias. Las solicitudes de Android sin cabecera `Origin` utilizan la misma autenticación Bearer.
+Si la cuenta ya no existe, estas operaciones devuelven HTTP 401.
+
+## Permisos de la API
+
+| Acceso | Rutas |
+| --- | --- |
+| Público | `POST /api/auth/registro`, `POST /api/auth/login` |
+| Público | `GET /api/recursos`, `GET /api/recursos/{id}`, `GET /api/categorias`, `GET /api/categorias/{id}` |
+| Cuenta propia con JWT válido | `GET /api/auth/me`, `PUT /api/auth/me/nombre`, `DELETE /api/auth/me` |
+| JWT con rol `ADMIN` | `POST /api/recursos`, `PUT /api/recursos/{id}`, `DELETE /api/recursos/{id}` |
+| JWT con rol `ADMIN` | `POST /api/categorias`, `PUT /api/categorias/{id}`, `DELETE /api/categorias/{id}` |
+
+Las operaciones protegidas responden con HTTP 401 si falta un JWT válido. Las operaciones de administración responden con HTTP 403 si el JWT es válido y carece del rol `ADMIN`. El resto de las rutas queda denegado.
+
+CORS acepta únicamente el origen configurado y las solicitudes preflight correspondientes. Las solicitudes de Android sin cabecera `Origin` utilizan la misma autenticación Bearer.
 
 No se crean sesiones HTTP ni cookies de autenticación. CSRF está desactivado para esta API, que recibe los tokens exclusivamente por la cabecera Authorization. El cliente debe conservar el token en memoria y eliminarlo al cerrar sesión. No hay renovación ni revocación anticipada: el token caduca a los 15 minutos. Los roles incluidos en el token corresponden al momento del login.
 
