@@ -16,6 +16,13 @@ En el backend se utiliza **JPA** para representar las tablas de la base de datos
 - **Frontend:** https://github.com/Erik2007-bot/isleta-ayuda-web
 - **Backend:** https://github.com/Erik2007-bot/isleta-ayuda-backend
 
+## Documentación del proyecto
+
+| Documento | Contenido |
+| --- | --- |
+| [Manual de instalación](docs/Manual_Instalacion_Isleta_Ayuda.pdf) | Explica cómo configurar MariaDB, el backend con Spring Boot y el frontend con React. |
+| [Manual de usuario](docs/Manual_Usuario_Isleta_Ayuda.pdf) | Explica cómo utilizar la aplicación, buscar recursos, registrarse, acceder al perfil y consultar la ayuda. |
+
 ## 2. Funcionalidades implementadas
 
 - Consulta de recursos de ayuda almacenados en MariaDB.
