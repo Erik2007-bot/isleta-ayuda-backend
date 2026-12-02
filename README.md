@@ -42,13 +42,13 @@ El modelo se ha diseñado mediante tres diagramas: Entidad-Relación, UML de cla
 
 ![Diagrama Entidad-Relación](docs/diagramas/modelo-er.png)
 
-En el código actual, cada recurso pertenece a una organización y puede tener cero o varias categorías. Una organización puede ofrecer cero o varios recursos y una categoría puede agrupar cero o varios recursos. En la imagen E/R, queda pendiente cambiar la participación de Recurso en «Se clasifica en» de `(1,N)` a `(0,N)`.
+En el código actual, cada recurso pertenece a una organización y puede tener cero o varias categorías. Una organización puede ofrecer cero o varios recursos y una categoría puede agrupar cero o varios recursos.
 
 ### 3.2. Diagrama UML de clases
 
 ![Diagrama UML de clases](docs/diagramas/modelo-uml.png)
 
-Las cuatro entidades Java usan `Integer` para su identificador. En la imagen UML queda pendiente sustituir los cuatro `Long`. `Usuario` es independiente y utiliza la enumeración `Rol` con los valores `USER` y `ADMIN`.
+Las cuatro entidades Java usan `Integer` para su identificador. `Usuario` es independiente y utiliza la enumeración `Rol` con los valores `USER` y `ADMIN`.
 
 ### 3.3. Modelo relacional
 
