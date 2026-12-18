@@ -1,0 +1,12 @@
+{
+  "hostname": "127.0.0.1",
+  "httpPort": 5489,
+  "store": { "provider": "fs" },
+  "blobStorage": { "provider": "fs" },
+  "trustUserCode": false,
+  "reportTimeout": 60000,
+  "extensions": {
+    "sample-template": { "createSamples": false },
+    "authentication": { "enabled": false }
+  }
+}
