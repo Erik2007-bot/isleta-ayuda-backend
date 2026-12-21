@@ -2,6 +2,9 @@ package com.isletaayuda.backend;
 
 import com.isletaayuda.backend.model.Categoria;
 import com.isletaayuda.backend.informes.InformeService;
+import com.isletaayuda.backend.informes.InformeCsvService;
+import com.isletaayuda.backend.informes.InformesTemporales;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import com.isletaayuda.backend.informes.JsReportClient;
 import com.isletaayuda.backend.informes.dto.InformeFiltros;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
@@ -41,7 +44,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.config.location=classpath:persistence-test.properties",
         "spring.datasource.url=jdbc:h2:mem:informes_test;MODE=MariaDB;DB_CLOSE_DELAY=-1",
         "spring.jpa.open-in-view=false",
-        "jsreport.url=http://127.0.0.1:5489"
+        "jsreport.url=http://127.0.0.1:5489",
+        "MAIL_HOST="
 })
 @AutoConfigureMockMvc
 @Transactional
@@ -51,6 +55,8 @@ class InformesTests extends SeguridadTestSupport {
 
     @Autowired private MockMvc mvc;
     @Autowired private InformeService informes;
+    @Autowired private InformesTemporales temporales;
+    @Autowired private InformeCsvService csv;
     private static final String PDF = "/api/informes/recursos";
     @Autowired private JwtService jwt;
     @Autowired private DataSource dataSource;
@@ -150,10 +156,43 @@ class InformesTests extends SeguridadTestSupport {
     }
 
     private ResultActions solicitar(String ruta, String rol, String filtros) throws Exception {
-        var usuario = UsernamePasswordAuthenticationToken.authenticated("1", null,
-                AuthorityUtils.createAuthorityList("ROLE_" + rol));
         return mvc.perform(post(ruta).contentType(APPLICATION_JSON).content(filtros)
-                .header("Authorization", "Bearer " + jwt.emitir(usuario).token()));
+                .header("Authorization", bearer("1", rol)));
+    }
+
+    private String bearer(String id, String rol) {
+        var usuario = UsernamePasswordAuthenticationToken.authenticated(id, null,
+                AuthorityUtils.createAuthorityList("ROLE_" + rol));
+        return "Bearer " + jwt.emitir(usuario).token();
+    }
+
+    @Test
+    void csvEscapaComillasSaltosYFormulas() {
+        guardar("  =1+1", organizacion("Centro; \"Sur\""), true, categoria("Formación"));
+        var datos = informes.generarDatos(new InformeFiltros(null, null, null));
+        assertThat(new String(csv.generar(datos), java.nio.charset.StandardCharsets.UTF_8))
+                .startsWith("\uFEFFRecurso;Organización;Categorías;Dirección\r\n")
+                .contains("\"'  =1+1\";\"Centro; \"\"Sur\"\"\";\"Formación\"");
+    }
+
+    @Test
+    void protegeAmbasAccionesYRechazaInformesAjenosOInexistentes() throws Exception {
+        String base = PDF + "/" + temporales.guardar("2", new byte[1], new byte[1]);
+        mvc.perform(get(base + "/csv")).andExpect(status().isUnauthorized());
+        mvc.perform(post(base + "/correo")).andExpect(status().isUnauthorized());
+        mvc.perform(get(base + "/csv").header("Authorization", bearer("2", "OTRO"))).andExpect(status().isForbidden());
+        mvc.perform(get(base + "/csv").header("Authorization", bearer("1", "ADMIN"))).andExpect(status().isNotFound());
+        solicitar(base + "/correo", "USER", "{\"email\":\"test@example.invalid\"}").andExpect(status().isNotFound());
+        mvc.perform(get(PDF + "/" + java.util.UUID.randomUUID() + "/csv")
+                .header("Authorization", bearer("1", "USER"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void validaDestinatarioYControlaCorreoSinConfigurar() throws Exception {
+        String ruta = PDF + "/" + temporales.guardar("1", new byte[1], new byte[1]) + "/correo";
+        solicitar(ruta, "USER", "{\"email\":\"invalido\"}").andExpect(status().isBadRequest());
+        solicitar(ruta, "USER", "{\"email\":\"a@b.es,c@d.es\"}").andExpect(status().isBadRequest());
+        solicitar(ruta, "ADMIN", "{\"email\":\"test@example.invalid\"}").andExpect(status().isServiceUnavailable());
     }
 
     @Test
@@ -210,6 +249,16 @@ class InformesTests extends SeguridadTestSupport {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse();
         byte[] pdf = respuesta.getContentAsByteArray();
+        String id = respuesta.getHeader("X-Informe-Id");
+        var exportado = mvc.perform(get(PDF + "/" + id + "/csv").header("Authorization", bearer("1", rol)))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andReturn().getResponse().getContentAsString();
+        if (caso.equals("sin_filtros")) assertThat(exportado.lines().count()).isEqualTo(6);
+        if (caso.equals("sin_resultados")) assertThat(exportado.lines().count()).isEqualTo(1);
+        if (caso.equals("con_filtros")) assertThat(exportado).contains("Aula de informática", "Orientación laboral")
+                .doesNotContain("Asesoría", "Taller", "inactivo");
+        if (caso.equals("combinado")) assertThat(exportado.lines().count()).isEqualTo(2);
+        assertThat(temporales.obtener(java.util.UUID.fromString(id), "1").pdf()).isEqualTo(pdf);
         assertThat(pdf).startsWith((byte) '%', (byte) 'P', (byte) 'D', (byte) 'F');
         Path carpeta = Files.createDirectories(Path.of("target", "informes-h2"));
         Files.write(carpeta.resolve("informe_" + caso + ".pdf"), pdf);
