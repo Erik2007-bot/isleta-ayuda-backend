@@ -1,15 +1,15 @@
 # Informes de Isleta Ayuda en otro equipo
 
-Las primeras pruebas usaron [H2](02-JsReport/H2) y un servidor SMTP local sin reenvío. La prueba final usó MariaDB y Gmail. La [captura de pruebas](05-Pruebas/37_pruebas_finales.png) recoge 124 pruebas Java, 40 de frontend y 7 de Playwright. Las comprobaciones manuales de Gmail se cuentan aparte.
+Las primeras pruebas usaron [H2](02-JsReport/H2) y un servidor SMTP local sin reenvío. La prueba final usó MariaDB y Gmail. En total se superaron 124 pruebas Java, 40 de frontend y 7 de Playwright. Las comprobaciones manuales de Gmail se cuentan aparte.
 
 ## Demostración en clase
 
 1. Arranca los tres servicios siguiendo las instrucciones de abajo. Usa el puerto 5173. Si está ocupado, comprueba si ya tienes el frontend abierto. El origen configurado en el backend debe coincidir con la URL del navegador.
-2. Desde Informes, muestra los [filtros](07-Final-MariaDB/37b_formulario_filtros.png). Pulsa **Generar informe** sin filtros y enseña la [vista previa en React](07-Final-MariaDB/37c_informe_integrado_react.png) antes de descargar el PDF.
-3. Explica el [gráfico](07-Final-MariaDB/37d_informe_grafico_estadisticas.png). En la [prueba con MariaDB](07-Final-MariaDB/react_completo.png) había tres recursos y cuatro asignaciones. Orientación laboral y formación pertenece a Empleo y Formación, pero solo suma una vez al total. Los porcentajes pueden sumar más del 100 %.
+2. Desde Informes, muestra los filtros. Pulsa **Generar informe** sin filtros y enseña la vista previa en React antes de descargar el PDF.
+3. Explica el gráfico. En la prueba con MariaDB había tres recursos y cuatro asignaciones. Orientación laboral y formación pertenece a Empleo y Formación, pero solo suma una vez al total. Los porcentajes pueden sumar más del 100 %.
 4. Selecciona **Empleo** y genera de nuevo. Con los datos de la prueba aparecen dos recursos. Añade la organización y el nombre completo del primer recurso para obtener uno. Busca `sin-coincidencias-ia-2026` para mostrar el caso vacío. Los recuentos dependen del catálogo actual.
 5. Limpia los filtros, vuelve a generar y descarga PDF y CSV. Compara los nombres y el número de filas del CSV con el listado del PDF.
-6. Para una prueba real, usa un destinatario autorizado. **Confirmar envío** envía el mensaje. Distingue la [aceptación por SMTP](07-Final-MariaDB/39_envio_correcto.png) de la [apertura del adjunto en Gmail](07-Final-MariaDB/41_pdf_recibido_gmail.png). Si la red del aula bloquea SMTP, muestra estas evidencias de la ejecución anterior.
+6. Para una prueba real, usa un destinatario autorizado. **Confirmar envío** envía el mensaje. Distingue la aceptación por SMTP de la apertura del adjunto en Gmail. Si la red del aula bloquea SMTP, muestra las capturas locales de la ejecución anterior.
 
 ## Descargar ambos repositorios
 
