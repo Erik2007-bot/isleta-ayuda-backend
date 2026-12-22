@@ -1,0 +1,18 @@
+{
+  "name": "recursos",
+  "shortid": "iaReport01",
+  "_id": "isletaReport0001",
+  "$entitySet": "templates",
+  "engine": "handlebars",
+  "recipe": "chrome-pdf",
+  "chrome": {
+    "format": "A4",
+    "printBackground": true,
+    "displayHeaderFooter": true,
+    "marginTop": "19mm",
+    "marginBottom": "18mm",
+    "marginLeft": "15mm",
+    "marginRight": "15mm",
+    "waitForJS": true
+  }
+}

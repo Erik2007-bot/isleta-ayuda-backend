@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Informe de recursos · Isleta Ayuda</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; color:#202B28; font:13px/1.45 Arial,sans-serif; overflow-wrap:anywhere }
+  header,.metrics,.bar { display:flex; align-items:center; gap:14px }
+  img { width:68px; height:68px; object-fit:contain }
+  h1,h2 { color:#125440; margin:0; letter-spacing:-.4px }
+  h1 { font-size:29px }
+  h2 { font-size:18px; margin:24px 0 10px; break-after:avoid }
+  p { color:#53665D; margin:4px 0 }
+  .filters { padding:11px 14px; margin:15px 0; background:#F7F5EF; border-left:3px solid #176B55 }
+  .metrics div { flex:1; padding:11px 15px; background:#E7F3ED; border-radius:8px; color:#125440 }
+  strong { display:block; font-size:26px }
+  .bar { padding:5px 0; break-inside:avoid }
+  .bar b { width:30% }
+  .track { flex:1; background:#E7F3ED; border-radius:3px }
+  .track div { background:#176B55; height:13px; border-radius:3px }
+  .bar span { width:116px; text-align:right; font-variant-numeric:tabular-nums }
+  .note { font-size:12px; margin-top:10px; break-inside:avoid }
+  table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:12.5px }
+  thead { display:table-header-group }
+  tr { break-inside:avoid }
+  th,td { text-align:left; vertical-align:top; padding:9px 8px }
+  th { background:#176B55; color:white }
+  td { border-bottom:1px solid #D5DED8 }
+  td:first-child { font-weight:bold; color:#125440 }
+  tbody tr:nth-child(even) { background:#f3f8f5 }
+</style>
+</head>
+<body>
+<header>
+  <img src="{{asset "logo.png" "dataURI"}}" alt="Isleta Ayuda">
+  <div><h1>Informe de recursos</h1><p>Generado el {{fecha}} · Hora canaria</p></div>
+</header>
+<div class="filters">
+  <b>Categoría:</b> {{categoria}} &nbsp; · &nbsp; <b>Organización:</b> {{organizacion}}
+  <br><b>Búsqueda:</b> {{#if informe.filtros.busqueda}}{{informe.filtros.busqueda}}{{else}}Sin restricción{{/if}}
+</div>
+{{#with informe}}
+<div class="metrics">
+  <div>Recursos activos<strong>{{totalRecursos}}</strong></div>
+  <div>Categorías<strong>{{totalCategorias}}</strong></div>
+  <div>Organizaciones<strong>{{totalOrganizaciones}}</strong></div>
+</div>
+{{#if recursos}}
+  <h2>Recursos por categoría</h2>
+  {{#each porCategoria}}
+    <div class="bar">
+      <b>{{nombre}}</b>
+      <div class="track"><div style="width:{{this.porcentaje}}%"></div></div>
+      <span>{{cantidad}} &nbsp;·&nbsp; {{porcentaje this.porcentaje}} %</span>
+    </div>
+  {{/each}}
+  {{#if sinCategoria}}<p>Recursos sin categoría: {{sinCategoria}}</p>{{/if}}
+  <p class="note">Cada barra indica el porcentaje del total de recursos seleccionados. Un recurso puede pertenecer a varias categorías, por lo que los porcentajes pueden sumar más del 100 %.</p>
+  <h2>Listado de recursos</h2>
+  <table>
+    <thead><tr><th>Recurso</th><th>Organización</th><th>Categorías</th><th>Dirección</th></tr></thead>
+    <tbody>
+    {{#each recursos}}
+      <tr>
+        <td>{{nombre}}</td>
+        <td>{{organizacion.nombre}}</td>
+        <td>{{#each categorias}}{{nombre}}{{#unless @last}}, {{/unless}}{{else}}Sin categoría{{/each}}</td>
+        <td>{{#if direccion}}{{direccion}}{{else}}No indicada{{/if}}</td>
+      </tr>
+    {{/each}}
+    </tbody>
+  </table>
+{{else}}
+  <h2>Sin resultados</h2>
+  <p>No hay recursos activos que coincidan con los filtros. Prueba a ampliar la búsqueda o a quitar algún filtro.</p>
+{{/if}}
+{{/with}}
+<script>
+  // Las barras son HTML estático tras evaluar Handlebars. Esperar al diseño y al logotipo.
+  window.addEventListener('load', async () => {
+    await document.fonts.ready
+    requestAnimationFrame(() => { window.JSREPORT_READY_TO_START = true })
+  })
+</script>
+</body>
+</html>
